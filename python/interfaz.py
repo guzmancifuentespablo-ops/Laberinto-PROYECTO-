@@ -17,6 +17,7 @@ monstruos = [[3, 5]]        # Lista de monstruos [fila, columna]
 TAMANO_CELDA = 80
 N = len(MAPA)
 
+#Diccionario de colores para cada tipo de casilla
 COLORES = {
     0: (200, 245, 200),  # camino
     1: (0, 0, 0),        # pared
@@ -24,18 +25,19 @@ COLORES = {
     3: (0, 180, 0)       # puerta
 }
 
-COLOR_JUGADOR = (15, 80, 100)
-COLOR_MONSTRUO = (220, 30, 30)
-COLOR_BALA = (255, 120, 0)
+COLOR_JUGADOR = (15, 80, 100) #Color del circulo del jugador
+COLOR_MONSTRUO = (220, 30, 30) #Color del circulo del monstruo
+COLOR_BALA = (255, 120, 0) #Los disparos
 
 
 def dibujar(pantalla, mapa, jugador, monstruos, balas, llaves, puerta_abierta, mensaje, ranking):
     pantalla.fill((255, 255, 255))
 
-    # 1. Dibujar cuadritos del laberinto
+    # 1. Dibujar los cuadritos del laberinto
     for fila in range(len(mapa)):
         for col in range(len(mapa[fila])):
             valor = mapa[fila][col]
+        
             rect = pygame.Rect(col * TAMANO_CELDA, fila * TAMANO_CELDA, TAMANO_CELDA, TAMANO_CELDA)
             pygame.draw.rect(pantalla, COLORES[valor], rect)
             pygame.draw.rect(pantalla, (100, 100, 100), rect, 1)
@@ -44,19 +46,19 @@ def dibujar(pantalla, mapa, jugador, monstruos, balas, llaves, puerta_abierta, m
             if valor == 3 and puerta_abierta:
                 pygame.draw.rect(pantalla, (120, 255, 120), rect, 5)
 
-    # 2. Dibujar monstruos
+    # 2. Dibujar los monstruos
     for m in monstruos:
-        m_x = m[1] * TAMANO_CELDA + TAMANO_CELDA // 2
-        m_y = m[0] * TAMANO_CELDA + TAMANO_CELDA // 2
+        m_x = m[1] * TAMANO_CELDA + TAMANO_CELDA // 2 #Centro horizontal en pixeles
+        m_y = m[0] * TAMANO_CELDA + TAMANO_CELDA // 2 #Centro vertical en pixeles
         pygame.draw.circle(pantalla, COLOR_MONSTRUO, (m_x, m_y), TAMANO_CELDA // 3)
 
-    # 3. Dibujar balas / disparos
+    # 3. Dibujar lod disparos 
     for bala in balas:
-        b_x = bala["pos"][1] * TAMANO_CELDA + TAMANO_CELDA // 2
-        b_y = bala["pos"][0] * TAMANO_CELDA + TAMANO_CELDA // 2
+        b_x = bala["pos"][1] * TAMANO_CELDA + TAMANO_CELDA // 2 
+        b_y = bala["pos"][0] * TAMANO_CELDA + TAMANO_CELDA // 2 
         pygame.draw.circle(pantalla, COLOR_BALA, (b_x, b_y), TAMANO_CELDA // 6)
 
-    # 4. Dibujar jugador
+    # 4. Dibujar el jugador
     j_x = jugador[1] * TAMANO_CELDA + TAMANO_CELDA // 2
     j_y = jugador[0] * TAMANO_CELDA + TAMANO_CELDA // 2
     pygame.draw.circle(pantalla, COLOR_JUGADOR, (j_x, j_y), TAMANO_CELDA // 3)
@@ -64,7 +66,7 @@ def dibujar(pantalla, mapa, jugador, monstruos, balas, llaves, puerta_abierta, m
     fuente = pygame.font.SysFont(None, 28)
     alto_pantalla = len(mapa) * TAMANO_CELDA
 
-    # 5. Contador de llaves ABAJO A LA IZQUIERDA
+    # 5. Contador de llaves 
     texto_llaves = f"Llaves: {llaves}"
     pygame.draw.rect(pantalla, (20, 20, 20), (8, alto_pantalla - 36, 140, 28))
     pantalla.blit(fuente.render(texto_llaves, True, (255, 220, 0)), (14, alto_pantalla - 31))
