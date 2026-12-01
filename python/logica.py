@@ -1,168 +1,253 @@
 # PROYECTO INTEGRADOR JUEGO LABERINTO  equipo 4  (Pablo Guzman   Andres Simba  Kenneth  Viteri)
 # Responsable: Equipo 4
 # Archivo: logica.py
-# Descripción: Controla los movimientos del jugador.
+# Descripción: Controla los movimientos, la llave, la puerta, el monstruo, las balas
+#              y el historial de partidas.
 
-import csv
-from datetime import datetime
+import os
+
+ 
+VELOCIDAD_BALA = 40
+
+RUTA_HISTORIAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "historial.csv")
 
 
-def mover_jugador(mapa, jugador, direccion, llaves, puerta_abierta):
+def es_camino(mapa, fila, columna):
+
+    if fila < 0 or fila >= len(mapa):
+        return False
+
+    if columna < 0 or columna >= len(mapa[0]):
+        return False
+
+    return mapa[fila][columna] == 0
+
+
+def mover(mapa, jugador, direccion, tiene_llave):
+
     nueva_fila = jugador[0] + direccion[0]
-    nueva_col = jugador[1] + direccion[1]
+    nueva_columna = jugador[1] + direccion[1]
 
-    # Revisar limites del mapa
+   
     if nueva_fila < 0 or nueva_fila >= len(mapa):
-        return jugador, llaves, puerta_abierta, False, False
-    if nueva_col < 0 or nueva_col >= len(mapa[0]):
-        return jugador, llaves, puerta_abierta, False, False
+        return jugador
 
-    casilla = mapa[nueva_fila][nueva_col]
+    if nueva_columna < 0 or nueva_columna >= len(mapa[0]):
+        return jugador
 
-    # Pared (1) bloquea
-    if casilla == 1:
-        return jugador, llaves, puerta_abierta, False, False
+    
+    if mapa[nueva_fila][nueva_columna] == 1:
+        return jugador
 
-    # Puerta (3): si no esta abierta y tienes al menos 1 llave, la abre
-    if casilla == 3 and not puerta_abierta:
-        if llaves > 0:
-            llaves -= 1
-            puerta_abierta = True
-        else:
-            return jugador, llaves, puerta_abierta, False, False
+    
+    if mapa[nueva_fila][nueva_columna] == 3 and tiene_llave == False:
+        print("La puerta esta cerrada, primero busca la llave")
+        return jugador
 
-    # Recoger llave (2)
-    if casilla == 2:
-        llaves += 1
-        mapa[nueva_fila][nueva_col] = 0
-
-    # Si pisa la puerta (3) estando abierta, gana
-    gano = False
-    if casilla == 3 and puerta_abierta:
-        gano = True
-
-    return [nueva_fila, nueva_col], llaves, puerta_abierta, True, gano
+  
+    return [nueva_fila, nueva_columna]
 
 
-def interactuar_puerta(mapa, jugador, llaves, puerta_abierta):
-    # Revisa si esta sobre la puerta o en una casilla vecina a la puerta (3)
-    vecinos = [
-        [jugador[0], jugador[1]],
-        [jugador[0] - 1, jugador[1]],
-        [jugador[0] + 1, jugador[1]],
-        [jugador[0], jugador[1] - 1],
-        [jugador[0], jugador[1] + 1]
-    ]
+def recoger_llave(mapa, jugador, tiene_llave):
+ 
 
-    for f, c in vecinos:
-        if 0 <= f < len(mapa) and 0 <= c < len(mapa[0]):
-            if mapa[f][c] == 3:
-                if puerta_abierta:
-                    return llaves, True, "PUERTA ABIERTA! ENTRA PARA GANAR"
-                if llaves > 0:
-                    llaves -= 1
-                    puerta_abierta = True
-                    return llaves, True, "USASTE UNA LLAVE: PUERTA ABIERTA!"
-                return llaves, False, "NECESITAS UNA LLAVE PARA ABRIR LA PUERTA"
+    if mapa[jugador[0]][jugador[1]] == 2:
+        mapa[jugador[0]][jugador[1]] = 0
+        tiene_llave = True
+        print("Recogiste la llave")
 
-    return llaves, puerta_abierta, "ACERCATE A LA PUERTA VERDE"
+    return tiene_llave
 
 
-def crear_disparo(jugador, ultima_direccion):
-    # Crea una bala en la casilla siguiente hacia donde mira/se movio el jugador
-    fila = jugador[0] + ultima_direccion[0]
-    col = jugador[1] + ultima_direccion[1]
-    return {
-        "pos": [fila, col],
-        "dir": [ultima_direccion[0], ultima_direccion[1]]
-    }
+def llego_a_la_puerta(mapa, jugador):
+   
+
+    return mapa[jugador[0]][jugador[1]] == 3
 
 
-def actualizar_disparos(mapa, balas, monstruos):
-    balas_activas = []
+def hacer_aparecer(monstruo, segundos, segundos_aparicion):
+  
 
-    for bala in balas:
-        nf = bala["pos"][0] + bala["dir"][0]
-        nc = bala["pos"][1] + bala["dir"][1]
+    if monstruo["estado"] == "esperando" and segundos >= segundos_aparicion:
+        monstruo["estado"] = "vivo"
+        print("Aparecio el monstruo")
 
-        # Si sale del mapa o choca con pared (1), la bala desaparece
-        if nf < 0 or nf >= len(mapa) or nc < 0 or nc >= len(mapa[0]):
-            continue
-        if mapa[nf][nc] == 1:
-            continue
-
-        bala["pos"] = [nf, nc]
-
-        # Revisar si impacta a algun monstruo
-        golpeo_monstruo = False
-        for i in range(len(monstruos)):
-            if monstruos[i] == bala["pos"]:
-                monstruos.pop(i)
-                golpeo_monstruo = True
-                break
-
-        if not golpeo_monstruo:
-            balas_activas.append(bala)
-
-    return balas_activas, monstruos
+    return monstruo
 
 
-def mover_monstruos(mapa, monstruos, jugador):
-    nuevos_monstruos = []
+def mover_monstruo(mapa, monstruo, jugador):
+  
+
+   
+    if monstruo["estado"] != "vivo":
+        return monstruo
+
     movimientos = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 
-    for m in monstruos:
-        fila = m[0]
-        col = m[1]
-        mejor_pos = [fila, col]
-        mejor_distancia = abs(fila - jugador[0]) + abs(col - jugador[1])
+    fila = monstruo["fila"]
+    columna = monstruo["columna"]
 
-        for mov in movimientos:
-            nf = fila + mov[0]
-            nc = col + mov[1]
+    mejor_fila = fila
+    mejor_columna = columna
+    mejor_distancia = abs(fila - jugador[0]) + abs(columna - jugador[1])
 
-            if 0 <= nf < len(mapa) and 0 <= nc < len(mapa[0]):
-                if mapa[nf][nc] != 1:
-                    distancia = abs(nf - jugador[0]) + abs(nc - jugador[1])
-                    if distancia < mejor_distancia:
-                        mejor_distancia = distancia
-                        mejor_pos = [nf, nc]
+    for mov in movimientos:
+        nueva_fila = fila + mov[0]
+        nueva_columna = columna + mov[1]
 
-        nuevos_monstruos.append(mejor_pos)
+        
+        if 0 <= nueva_fila < len(mapa) and 0 <= nueva_columna < len(mapa[0]):
+            if mapa[nueva_fila][nueva_columna] != 1:
+                distancia = abs(nueva_fila - jugador[0]) + abs(nueva_columna - jugador[1])
 
-    return nuevos_monstruos
+                if distancia < mejor_distancia:
+                    mejor_distancia = distancia
+                    mejor_fila = nueva_fila
+                    mejor_columna = nueva_columna
 
+    monstruo["fila"] = mejor_fila
+    monstruo["columna"] = mejor_columna
 
-def guardar_resultado(apodo, resultado, segundos, archivo="historial.csv"):
-    fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    linea = f"{apodo},{resultado},{round(segundos, 2)},{fecha}\n"
-
-    f = open(archivo, "a", encoding="utf-8")
-    f.write(linea)
-    f.close()
+    return monstruo
 
 
-def obtener_ranking(archivo="historial.csv", top=3):
-    partidas_ganadas = []
+def crear_bala(jugador, mouse_x, mouse_y, tamano_celda):
+  
 
-    try:
-        f = open(archivo, "r", encoding="utf-8")
-        lector = csv.DictReader(f)
-        for fila in lector:
-            if fila.get("resultado") == "ganado":
-                partidas_ganadas.append({
-                    "apodo": fila.get("apodo", "Jugador"),
-                    "tiempo": float(fila.get("tiempo", 9999))
-                })
-        f.close()
-    except FileNotFoundError:
-        return []
+    centro_x = jugador[1] * tamano_celda + tamano_celda // 2
+    centro_y = jugador[0] * tamano_celda + tamano_celda // 2
 
-    # Ordenamiento burbuja por menor tiempo
-    n = len(partidas_ganadas)
-    for i in range(n):
-        for j in range(0, n - i - 1):
-            if partidas_ganadas[j]["tiempo"] > partidas_ganadas[j + 1]["tiempo"]:
-                partidas_ganadas[j], partidas_ganadas[j + 1] = partidas_ganadas[j + 1], partidas_ganadas[j]
+    diferencia_x = mouse_x - centro_x
+    diferencia_y = mouse_y - centro_y
 
-    return partidas_ganadas[:top]
+    velocidad_x = 0
+    velocidad_y = 0
+
+    if abs(diferencia_x) > abs(diferencia_y):
+        
+        if diferencia_x > 0:
+            velocidad_x = VELOCIDAD_BALA
+        else:
+            velocidad_x = -VELOCIDAD_BALA
+    else:
+        
+        if diferencia_y > 0:
+            velocidad_y = VELOCIDAD_BALA
+        else:
+            velocidad_y = -VELOCIDAD_BALA
+
+    bala = {
+        "x": centro_x,          
+        "y": centro_y,
+        "vx": velocidad_x,      # cuantos pixeles avanza por cuadro
+        "vy": velocidad_y,
+        "fila": jugador[0],     # celda de la matriz donde esta la bala
+        "columna": jugador[1]
+    }
+
+    return bala
+
+
+def mover_bala(mapa, bala, tamano_celda):
+   
+
+    nueva_x = bala["x"] + bala["vx"]
+    nueva_y = bala["y"] + bala["vy"]
+
+    # Pasar de pixeles a celda de la matriz
+    nueva_fila = nueva_y // tamano_celda
+    nueva_columna = nueva_x // tamano_celda
+
+    if es_camino(mapa, nueva_fila, nueva_columna):
+        bala["x"] = nueva_x
+        bala["y"] = nueva_y
+        bala["fila"] = nueva_fila
+        bala["columna"] = nueva_columna
+        return bala
+
+    return None
+
+
+def revisar_choques(jugador, bala, monstruo, vidas):
+  
+
+    # 1) Bala contra monstruo
+    if monstruo["estado"] == "vivo" and bala is not None:
+        if bala["fila"] == monstruo["fila"] and bala["columna"] == monstruo["columna"]:
+            monstruo["estado"] = "muerto"
+            bala = None
+            print("Monstruo eliminado")
+
+    # 2) Monstruo contra jugador
+    if monstruo["estado"] == "vivo":
+        if jugador[0] == monstruo["fila"] and jugador[1] == monstruo["columna"]:
+            jugador = [1, 1]   # posición inicial del jugador
+            vidas = vidas - 1
+            print("El monstruo te atrapo. Vidas que te quedan:", vidas)
+
+    return jugador, bala, monstruo, vidas
+
+
+def pedir_apodo():
+    
+
+    apodo = input("Escribe tu apodo: ")
+    apodo = apodo.replace(",", "")   # las comas romperian el archivo CSV
+    apodo = apodo.strip()            # quita espacios al inicio y al final
+    apodo = apodo[:20]               # maximo 20 letras (lo exige el programa de C++)
+
+    if apodo == "":
+        apodo = "jugador"
+
+    return apodo
+
+
+def guardar_partida(apodo, nivel, resultado, tiempo):
+  
+
+    linea = apodo + "," + str(nivel) + "," + resultado + "," + str(tiempo) + "\n"
+
+    # Si el archivo no existe, se crea con el encabezado
+    if not os.path.exists(RUTA_HISTORIAL):
+        archivo = open(RUTA_HISTORIAL, "w")
+        archivo.write("apodo,nivel,resultado,tiempo\n")
+        archivo.close()
+
+    # Revisar si la ultima linea ya termina en salto de linea
+    archivo = open(RUTA_HISTORIAL, "r")
+    texto = archivo.read()
+    archivo.close()
+
+    archivo = open(RUTA_HISTORIAL, "a")
+
+    if texto != "" and texto[-1] != "\n":
+        archivo.write("\n")
+
+    archivo.write(linea)
+    archivo.close()
+
+
+def mejor_tiempo(nivel):
+   
+
+    if not os.path.exists(RUTA_HISTORIAL):
+        return None
+
+    archivo = open(RUTA_HISTORIAL, "r")
+    lineas = archivo.readlines()
+    archivo.close()
+
+    mejor = None
+
+    # lineas[1:] salta la primera linea, que es el encabezado
+    for linea in lineas[1:]:
+        datos = linea.strip().split(",")
+
+        if len(datos) == 4 and datos[1] == str(nivel) and datos[2] == "VICTORIA":
+            if datos[3].isdigit():
+                tiempo = int(datos[3])
+
+                if mejor is None or tiempo < mejor:
+                    mejor = tiempo
+
+    return mejor
