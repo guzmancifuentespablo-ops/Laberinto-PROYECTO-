@@ -1,81 +1,43 @@
-
 #include <iostream>
-#include <fstream>
-#include <sstream>
-#include <cstring>
+#include <string>
 #include "nodo.h"
 
 using namespace std;
 
 // Funciones definidas en ranking.cpp
-void insertarPartida(Partida*& cabeza, Partida nueva);
-void mostrarPartidas(Partida* cabeza);
+void liberarLista(Partida*& cabeza);
+bool leerHistorial(const string& ruta, Partida*& cabeza);
+void mostrarRanking(Partida* cabeza);
 
-int main() {
+// Para compilar (dentro de la carpeta cpp_datos):
+//     g++ main.cpp ranking.cpp -o ranking
+//
+// El programa lee ../python/historial.csv. Tambien se puede indicar otro archivo:
+//     ./ranking ruta/al/historial.csv
+
+int main(int argc, char* argv[]) {
+
+    string ruta = "../python/historial.csv";
+
+    if (argc > 1) {
+        ruta = argv[1];
+    }
 
     Partida* cabeza = nullptr;
 
-    ifstream archivo("../python/historial.csv");
-
-    if (!archivo.is_open()) {
-        cout << "Error: no se pudo abrir el historial." << endl;
+    // Leer el historial y construir la lista enlazada
+    if (!leerHistorial(ruta, cabeza)) {
+        cout << "No existe historial.csv" << endl;
         return 1;
     }
 
-    string linea;
+    // Filtrar, ordenar por insercion e imprimir el ranking
+    mostrarRanking(cabeza);
 
-    // Ignorar encabezado del CSV
-    getline(archivo, linea);
-
-    // Leer registros del historial
-    while (getline(archivo, linea)) {
-
-        stringstream separador(linea);
-
-        Partida nueva{};
-        string apodo, nivelTexto, resultado, tiempoTexto;
-
-        getline(separador, apodo, ',');
-        getline(separador, nivelTexto, ',');
-        getline(separador, resultado, ',');
-        getline(separador, tiempoTexto, ',');
-
-        if (apodo.empty() || nivelTexto.empty() ||
-            resultado.empty() || tiempoTexto.empty()) {
-            continue;
-        }
-
-        try {
-            nueva.nivel = stoi(nivelTexto);
-            nueva.tiempo = stoi(tiempoTexto);
-        }
-        catch (...) {
-            continue;
-        }
-
-        if (nueva.nivel < 1 || nueva.nivel > 3 ||
-            nueva.tiempo < 0 ||
-            (resultado != "VICTORIA" && resultado != "DERROTA") ||
-            apodo.length() > 20) {
-            continue;
-        }
-
-        strcpy(nueva.apodo, apodo.c_str());
-        strcpy(nueva.resultado, resultado.c_str());
-
-        insertarPartida(cabeza, nueva);
-    }
-
-    archivo.close();
-
-    mostrarPartidas(cabeza);
-
-    // Liberar memoria de la lista enlazada
-    while (cabeza != nullptr) {
-        Partida* temporal = cabeza;
-        cabeza = cabeza->siguiente;
-        delete temporal;
-    }
+    // Liberar la memoria de la lista enlazada
+    liberarLista(cabeza);
 
     return 0;
 }
+
+
