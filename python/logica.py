@@ -1,18 +1,97 @@
 # PROYECTO INTEGRADOR JUEGO LABERINTO  equipo 4  (Pablo Guzman   Andres Simba  Kenneth  Viteri)
 # Responsable: Equipo 4
 # Archivo: logica.py
-# Descripción: Controla los movimientos, la llave, la puerta, el monstruo, las balas
-#              y el historial de partidas.
+# Descripcion: matrices de los niveles, validacion de jugadas, pila para deshacer,
+#              persecucion de los monstruos (BFS con cola) y colisiones.
+#
+# Representacion (Fase 2):
+#   Mapa M: matriz con 0 = pasillo, 1 = pared, 2 = llave, 3 = puerta.
+#   Posiciones: vectores [fila, columna]. Un movimiento es una suma de vectores: p' = p + d.
 
-import os
+# Desplazamientos: arriba, abajo, izquierda, derecha
+MOVIMIENTOS = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 
- 
-VELOCIDAD_BALA = 40
+# Vidas con las que empieza el jugador en cada nivel
+VIDAS_POR_NIVEL = 3
 
-RUTA_HISTORIAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "historial.csv")
+# ---------------------------------------------------------------------------
+# Los tres niveles (Figura 1 de la Fase 2)
+# ---------------------------------------------------------------------------
+
+NIVEL_1 = {
+    "mapa": [
+        [1, 1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 1, 2, 1],
+        [1, 0, 1, 0, 1, 0, 1],
+        [1, 0, 1, 0, 0, 0, 1],
+        [1, 0, 1, 1, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 3],
+        [1, 1, 1, 1, 1, 1, 1]
+    ],
+    "jugador": [1, 1],
+    "monstruos": [[5, 5]]
+}
+
+NIVEL_2 = {
+    "mapa": [
+        [1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 1, 0, 0, 2, 1],
+        [1, 0, 1, 0, 1, 0, 1, 1, 1],
+        [1, 0, 1, 0, 0, 0, 0, 0, 1],
+        [1, 0, 1, 1, 1, 1, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 1, 0, 1],
+        [1, 1, 1, 1, 1, 0, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 3],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1]
+    ],
+    "jugador": [1, 1],
+    "monstruos": [[5, 1], [5, 5]]
+}
+
+NIVEL_3 = {
+    "mapa": [
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 0, 0, 1, 0, 0, 2, 1],
+        [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1],
+        [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 1],
+        [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1],
+        [1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1],
+        [1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    ],
+    "jugador": [1, 1],
+    "monstruos": [[9, 1], [9, 7], [9, 9]]
+}
+
+NIVELES = [NIVEL_1, NIVEL_2, NIVEL_3]
 
 
-def es_camino(mapa, fila, columna):
+def cargar_nivel(numero):
+    """
+    Devuelve una COPIA del mapa, la posicion del jugador y la lista de monstruos
+    del nivel indicado (1, 2 o 3). Se copian para no modificar los datos originales.
+    """
+
+    nivel = NIVELES[numero - 1]
+
+    mapa = []
+    for fila in nivel["mapa"]:
+        mapa.append(fila[:])
+
+    jugador = nivel["jugador"][:]
+
+    monstruos = []
+    for m in nivel["monstruos"]:
+        monstruos.append(m[:])
+
+    return mapa, jugador, monstruos
+
+
+def dentro_del_mapa(mapa, fila, columna):
+    """Devuelve True si la casilla esta dentro de la matriz."""
 
     if fila < 0 or fila >= len(mapa):
         return False
@@ -20,234 +99,187 @@ def es_camino(mapa, fila, columna):
     if columna < 0 or columna >= len(mapa[0]):
         return False
 
-    return mapa[fila][columna] == 0
+    return True
 
 
-def mover(mapa, jugador, direccion, tiene_llave):
+# ---------------------------------------------------------------------------
+# Jugador
+# ---------------------------------------------------------------------------
+
+def intentar_mover(mapa, jugador, direccion, tiene_llave):
+    """
+    Calcula p' = p + d y valida la jugada.
+    Devuelve (nueva_posicion, mensaje).
+    Si la jugada se rechaza, nueva_posicion es None y el mensaje explica por que.
+    Un rechazo NO consume turno.
+    """
 
     nueva_fila = jugador[0] + direccion[0]
     nueva_columna = jugador[1] + direccion[1]
 
-   
-    if nueva_fila < 0 or nueva_fila >= len(mapa):
-        return jugador
+    # Fuera del mapa
+    if not dentro_del_mapa(mapa, nueva_fila, nueva_columna):
+        return None, "No puedes salir del mapa"
 
-    if nueva_columna < 0 or nueva_columna >= len(mapa[0]):
-        return jugador
+    casilla = mapa[nueva_fila][nueva_columna]
 
-    
-    if mapa[nueva_fila][nueva_columna] == 1:
-        return jugador
+    # Pared
+    if casilla == 1:
+        return None, "Hay una pared"
 
-    
-    if mapa[nueva_fila][nueva_columna] == 3 and tiene_llave == False:
-        print("La puerta esta cerrada, primero busca la llave")
-        return jugador
+    # La puerta (3) solo se cruza con la llave
+    if casilla == 3 and tiene_llave == False:
+        return None, "Necesitas la llave"
 
-  
-    return [nueva_fila, nueva_columna]
+    return [nueva_fila, nueva_columna], ""
 
 
 def recoger_llave(mapa, jugador, tiene_llave):
- 
+    """
+    Si el jugador esta sobre la llave (2), la recoge:
+    la casilla pasa a ser pasillo (0) y tiene_llave pasa a True.
+    """
 
     if mapa[jugador[0]][jugador[1]] == 2:
         mapa[jugador[0]][jugador[1]] = 0
         tiene_llave = True
-        print("Recogiste la llave")
 
     return tiene_llave
 
 
-def llego_a_la_puerta(mapa, jugador):
-   
+def quitar_llave_del_mapa(mapa):
+    """
+    Cambia la llave (2) por pasillo (0). Se usa cuando el jugador ya tenia la llave
+    y el nivel se vuelve a cargar: la llave se mantiene y no hay que recogerla otra vez.
+    """
 
-    return mapa[jugador[0]][jugador[1]] == 3
-
-
-def hacer_aparecer(monstruo, segundos, segundos_aparicion):
-  
-
-    if monstruo["estado"] == "esperando" and segundos >= segundos_aparicion:
-        monstruo["estado"] = "vivo"
-        print("Aparecio el monstruo")
-
-    return monstruo
+    for fila in range(len(mapa)):
+        for columna in range(len(mapa[0])):
+            if mapa[fila][columna] == 2:
+                mapa[fila][columna] = 0
 
 
-def mover_monstruo(mapa, monstruo, jugador):
-  
+def llego_a_la_puerta(mapa, jugador, tiene_llave):
+    """Victoria: el jugador esta sobre la puerta (3) y tiene la llave."""
 
-   
-    if monstruo["estado"] != "vivo":
-        return monstruo
-
-    movimientos = [[-1, 0], [1, 0], [0, -1], [0, 1]]
-
-    fila = monstruo["fila"]
-    columna = monstruo["columna"]
-
-    mejor_fila = fila
-    mejor_columna = columna
-    mejor_distancia = abs(fila - jugador[0]) + abs(columna - jugador[1])
-
-    for mov in movimientos:
-        nueva_fila = fila + mov[0]
-        nueva_columna = columna + mov[1]
-
-        
-        if 0 <= nueva_fila < len(mapa) and 0 <= nueva_columna < len(mapa[0]):
-            if mapa[nueva_fila][nueva_columna] != 1:
-                distancia = abs(nueva_fila - jugador[0]) + abs(nueva_columna - jugador[1])
-
-                if distancia < mejor_distancia:
-                    mejor_distancia = distancia
-                    mejor_fila = nueva_fila
-                    mejor_columna = nueva_columna
-
-    monstruo["fila"] = mejor_fila
-    monstruo["columna"] = mejor_columna
-
-    return monstruo
+    return mapa[jugador[0]][jugador[1]] == 3 and tiene_llave == True
 
 
-def crear_bala(jugador, mouse_x, mouse_y, tamano_celda):
-  
+# ---------------------------------------------------------------------------
+# Pila para deshacer
+# ---------------------------------------------------------------------------
 
-    centro_x = jugador[1] * tamano_celda + tamano_celda // 2
-    centro_y = jugador[0] * tamano_celda + tamano_celda // 2
+def crear_estado(mapa, jugador, tiene_llave, monstruos):
+    """
+    Crea el estado S = (mapa, jugador, llave, monstruos).
+    Tambien guarda una copia del mapa para poder devolver la llave a su casilla.
+    Todo se COPIA, asi el estado guardado no cambia cuando el juego sigue.
+    La pila es una lista: push = append, pop = pop (ultimo en entrar, primero en salir).
+    """
 
-    diferencia_x = mouse_x - centro_x
-    diferencia_y = mouse_y - centro_y
+    mapa_copia = []
+    for fila in mapa:
+        mapa_copia.append(fila[:])
 
-    velocidad_x = 0
-    velocidad_y = 0
+    monstruos_copia = []
+    for m in monstruos:
+        monstruos_copia.append(m[:])
 
-    if abs(diferencia_x) > abs(diferencia_y):
-        
-        if diferencia_x > 0:
-            velocidad_x = VELOCIDAD_BALA
-        else:
-            velocidad_x = -VELOCIDAD_BALA
-    else:
-        
-        if diferencia_y > 0:
-            velocidad_y = VELOCIDAD_BALA
-        else:
-            velocidad_y = -VELOCIDAD_BALA
-
-    bala = {
-        "x": centro_x,          
-        "y": centro_y,
-        "vx": velocidad_x,      # cuantos pixeles avanza por cuadro
-        "vy": velocidad_y,
-        "fila": jugador[0],     # celda de la matriz donde esta la bala
-        "columna": jugador[1]
+    estado = {
+        "mapa": mapa_copia,
+        "jugador": jugador[:],
+        "tiene_llave": tiene_llave,
+        "monstruos": monstruos_copia
     }
 
-    return bala
+    return estado
 
 
-def mover_bala(mapa, bala, tamano_celda):
-   
+# ---------------------------------------------------------------------------
+# Monstruos: persecucion con BFS
+# ---------------------------------------------------------------------------
 
-    nueva_x = bala["x"] + bala["vx"]
-    nueva_y = bala["y"] + bala["vy"]
+def paso_bfs(mapa, origen, destino):
+    """
+    Busqueda en anchura (BFS) con una COLA desde el monstruo (origen) hasta el
+    jugador (destino). Devuelve la SIGUIENTE casilla del camino mas corto.
+    Si no hay camino, el monstruo se queda donde esta.
+    Los monstruos no atraviesan paredes (1).
+    """
 
-    # Pasar de pixeles a celda de la matriz
-    nueva_fila = nueva_y // tamano_celda
-    nueva_columna = nueva_x // tamano_celda
+    if origen == destino:
+        return origen[:]
 
-    if es_camino(mapa, nueva_fila, nueva_columna):
-        bala["x"] = nueva_x
-        bala["y"] = nueva_y
-        bala["fila"] = nueva_fila
-        bala["columna"] = nueva_columna
-        return bala
+    filas = len(mapa)
+    columnas = len(mapa[0])
 
-    return None
+    # visitado[f][c]: ya se reviso esa casilla
+    # anterior[f][c]: de que casilla se llego a ella (sirve para reconstruir el camino)
+    visitado = []
+    anterior = []
+    for f in range(filas):
+        visitado.append([False] * columnas)
+        anterior.append([None] * columnas)
 
+    cola = [origen]
+    visitado[origen[0]][origen[1]] = True
 
-def revisar_choques(jugador, bala, monstruo, vidas):
-  
+    while len(cola) > 0:
+        actual = cola.pop(0)      # sacar el primero de la cola (primero en entrar, primero en salir)
 
-    # 1) Bala contra monstruo
-    if monstruo["estado"] == "vivo" and bala is not None:
-        if bala["fila"] == monstruo["fila"] and bala["columna"] == monstruo["columna"]:
-            monstruo["estado"] = "muerto"
-            bala = None
-            print("Monstruo eliminado")
+        if actual == destino:
+            break
 
-    # 2) Monstruo contra jugador
-    if monstruo["estado"] == "vivo":
-        if jugador[0] == monstruo["fila"] and jugador[1] == monstruo["columna"]:
-            jugador = [1, 1]   # posición inicial del jugador
-            vidas = vidas - 1
-            print("El monstruo te atrapo. Vidas que te quedan:", vidas)
+        for mov in MOVIMIENTOS:
+            nueva_fila = actual[0] + mov[0]
+            nueva_columna = actual[1] + mov[1]
 
-    return jugador, bala, monstruo, vidas
+            if dentro_del_mapa(mapa, nueva_fila, nueva_columna):
+                if mapa[nueva_fila][nueva_columna] != 1 and visitado[nueva_fila][nueva_columna] == False:
+                    visitado[nueva_fila][nueva_columna] = True
+                    anterior[nueva_fila][nueva_columna] = actual
+                    cola.append([nueva_fila, nueva_columna])
 
+    # No se llego al jugador: no hay camino
+    if visitado[destino[0]][destino[1]] == False:
+        return origen[:]
 
-def pedir_apodo():
-    
+    # Retroceder desde el jugador hasta la casilla que sigue al monstruo
+    casilla = destino
+    while anterior[casilla[0]][casilla[1]] != origen:
+        casilla = anterior[casilla[0]][casilla[1]]
 
-    apodo = input("Escribe tu apodo: ")
-    apodo = apodo.replace(",", "")   # las comas romperian el archivo CSV
-    apodo = apodo.strip()            # quita espacios al inicio y al final
-    apodo = apodo[:20]               # maximo 20 letras (lo exige el programa de C++)
-
-    if apodo == "":
-        apodo = "jugador"
-
-    return apodo
-
-
-def guardar_partida(apodo, nivel, resultado, tiempo):
-  
-
-    linea = apodo + "," + str(nivel) + "," + resultado + "," + str(tiempo) + "\n"
-
-    # Si el archivo no existe, se crea con el encabezado
-    if not os.path.exists(RUTA_HISTORIAL):
-        archivo = open(RUTA_HISTORIAL, "w")
-        archivo.write("apodo,nivel,resultado,tiempo\n")
-        archivo.close()
-
-    # Revisar si la ultima linea ya termina en salto de linea
-    archivo = open(RUTA_HISTORIAL, "r")
-    texto = archivo.read()
-    archivo.close()
-
-    archivo = open(RUTA_HISTORIAL, "a")
-
-    if texto != "" and texto[-1] != "\n":
-        archivo.write("\n")
-
-    archivo.write(linea)
-    archivo.close()
+    return casilla[:]
 
 
-def mejor_tiempo(nivel):
-   
+def mover_monstruos(mapa, monstruos, jugador):
+    """Cada monstruo avanza UNA casilla por el camino mas corto hacia el jugador."""
 
-    if not os.path.exists(RUTA_HISTORIAL):
-        return None
+    nuevos = []
 
-    archivo = open(RUTA_HISTORIAL, "r")
-    lineas = archivo.readlines()
-    archivo.close()
+    for m in monstruos:
+        nuevos.append(paso_bfs(mapa, m, jugador))
 
-    mejor = None
+    return nuevos
 
-    # lineas[1:] salta la primera linea, que es el encabezado
-    for linea in lineas[1:]:
-        datos = linea.strip().split(",")
 
-        if len(datos) == 4 and datos[1] == str(nivel) and datos[2] == "VICTORIA":
-            if datos[3].isdigit():
-                tiempo = int(datos[3])
+# ---------------------------------------------------------------------------
+# Colisiones
+# ---------------------------------------------------------------------------
 
-                if mejor is None or tiempo < mejor:
-                    mejor = tiempo
+def hay_colision(jugador_antes, jugador, monstruos_antes, monstruos):
+    """
+    Revisa si el jugador perdio una vida en este turno. Devuelve True si un monstruo
+    lo toca (p - m = 0) o si se cruzan intercambiando casillas; False si no paso nada.
+    """
 
-    return mejor
+    for i in range(len(monstruos)):
+
+        if monstruos[i] == jugador:
+            return True
+
+        # Intercambio: el monstruo llega a donde estaba el jugador y el jugador a donde estaba el monstruo
+        if monstruos[i] == jugador_antes and monstruos_antes[i] == jugador:
+            return True
+
+    return False
