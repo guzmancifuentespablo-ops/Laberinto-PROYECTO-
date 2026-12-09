@@ -69,7 +69,7 @@ def dibujar_boton(pantalla, rectangulo, texto, relleno=None, color_texto=BLANCO)
 # MENU PRINCIPAL con el ranking
 # ---------------------------------------------------------------------------
 
-def dibujar_menu(pantalla, nivel_ranking, ranking):
+def dibujar_menu(pantalla, nivel_ranking, ranking, aviso=""):
     """
     Pantalla inicial. Muestra el ranking de mejores tiempos del nivel elegido.
     ranking es una lista [[apodo, tiempo], ...] ya ordenada de menor a mayor tiempo.
@@ -116,7 +116,56 @@ def dibujar_menu(pantalla, nivel_ranking, ranking):
     dibujar_boton(pantalla, BOTON_JUGAR, "JUGAR", AMARILLO, NEGRO)
     dibujar_boton(pantalla, BOTON_SALIR, "SALIR", NEGRO, BLANCO)
 
-    texto_centrado(pantalla, "1 2 3: cambiar de nivel     Enter: jugar     Esc: salir", FUENTE_PEQUENA, BLANCO, 615)
+    if aviso != "":
+        texto_centrado(pantalla, aviso, FUENTE_PEQUENA, ROJO, 530)
+
+    texto_centrado(pantalla, "1 2 3: nivel   F: buscar jugador   Enter: jugar   Esc: salir", FUENTE_PEQUENA, BLANCO, 615)
+
+
+# ---------------------------------------------------------------------------
+# BUSQUEDA de un jugador (la hace el motor de C++, resultados en busqueda.csv)
+# ---------------------------------------------------------------------------
+
+def dibujar_busqueda(pantalla, texto, filas, mensaje, milisegundos):
+    """
+    Caja para escribir un apodo y tabla con las coincidencias.
+    filas = [[nivel, posicion, apodo, tiempo], ...]. Si no hay filas se muestra el mensaje.
+    """
+
+    pantalla.fill(NEGRO)
+
+    texto_centrado(pantalla, "BUSCAR JUGADOR", FUENTE_TITULO, AMARILLO, 25)
+
+    caja = pygame.Rect(60, 95, VENTANA - 120, 55)
+    pygame.draw.rect(pantalla, NEGRO, caja)
+    pygame.draw.rect(pantalla, AMARILLO, caja, 3)
+
+    cursor = "|" if (milisegundos // 500) % 2 == 0 else ""
+    pantalla.blit(FUENTE.render(texto + cursor, True, BLANCO), (caja.x + 12, caja.y + 15))
+
+    tabla = pygame.Rect(60, 185, VENTANA - 120, 340)
+    pygame.draw.rect(pantalla, AMARILLO, tabla, 3)
+
+    if len(filas) == 0:
+        if mensaje == "":
+            mensaje = "Escribe un apodo y pulsa Enter"
+        texto_centrado(pantalla, mensaje, FUENTE, BLANCO, 340)
+    else:
+        pantalla.blit(FUENTE.render("Nivel", True, AMARILLO), (85, 200))
+        pantalla.blit(FUENTE.render("Pos", True, AMARILLO), (200, 200))
+        pantalla.blit(FUENTE.render("Apodo", True, AMARILLO), (290, 200))
+        titulo = FUENTE.render("Tiempo", True, AMARILLO)
+        pantalla.blit(titulo, (575 - titulo.get_width(), 200))
+
+        for i in range(min(8, len(filas))):
+            y = 240 + i * 34
+            pantalla.blit(FUENTE.render(str(filas[i][0]), True, BLANCO), (100, y))
+            pantalla.blit(FUENTE.render(str(filas[i][1]), True, BLANCO), (205, y))
+            pantalla.blit(FUENTE.render(filas[i][2], True, BLANCO), (290, y))
+            tiempo = FUENTE.render(str(filas[i][3]) + " s", True, BLANCO)
+            pantalla.blit(tiempo, (575 - tiempo.get_width(), y))
+
+    texto_centrado(pantalla, "Enter: buscar     Esc: volver al menu", FUENTE_PEQUENA, BLANCO, 615)
 
 
 # ---------------------------------------------------------------------------
