@@ -98,4 +98,3 @@ Las bibliotecas externas utilizadas se reconocen mediante sus respectivos nombre
 ## 9. Licencia
 
 Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo `LICENSE`.
-
