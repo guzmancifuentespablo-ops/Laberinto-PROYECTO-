@@ -1,6 +1,5 @@
-#include <iostream>
-#include <iomanip>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <cctype>
 #include <cstring>
@@ -10,23 +9,17 @@ using namespace std;
 
 // Proyecto: Laberinto de la Llave
 // Responsable: Equipo 4
-// Lista enlazada de partidas, lectura del historial y ranking por nivel.
-//
-// Funciones que usa main.cpp:
-//   insertarAlFinal  -> inserta una copia de la partida AL FINAL de la lista
-//   liberarLista     -> libera todos los nodos y deja la lista vacia
-//   leerHistorial    -> lee el csv, ignora lineas mal formadas; false si no abre el archivo
-//   mostrarRanking   -> filtra victorias, ordena por insercion (nivel, tiempo) e imprime
-//                       (no modifica la lista original)
+// Lista enlazada de partidas, lectura de registros.csv, ordenamiento, busqueda
+// y escritura de ranking.csv.
 
 // ---------------------------------------------------------------
 // LISTA ENLAZADA
 // ---------------------------------------------------------------
 
-// Inserta una copia de la partida AL FINAL de la lista enlazada
-void insertarAlFinal(Partida*& cabeza, const Partida& nueva) {
+// Inserta una copia de la partida AL FINAL de la lista. O(1): se usa el puntero a la cola.
+void insertarAlFinal(Lista& lista, const Partida& nueva) {
 
-    Partida* nodoNuevo = new Partida;
+    Partida* nodoNuevo = new Partida;   // reserva en el HEAP
 
     strncpy(nodoNuevo->apodo, nueva.apodo, sizeof(nodoNuevo->apodo) - 1);
     nodoNuevo->apodo[sizeof(nodoNuevo->apodo) - 1] = '\0';
@@ -39,36 +32,46 @@ void insertarAlFinal(Partida*& cabeza, const Partida& nueva) {
     nodoNuevo->tiempo = nueva.tiempo;
     nodoNuevo->siguiente = nullptr;
 
-    // Lista vacia: el nodo nuevo es la cabeza
-    if (cabeza == nullptr) {
-        cabeza = nodoNuevo;
-        return;
+    if (lista.cabeza == nullptr) {      // lista vacia: el nodo es cabeza y cola
+        lista.cabeza = nodoNuevo;
+    } else {
+        lista.cola->siguiente = nodoNuevo;
     }
 
-    // Recorrer hasta el ultimo nodo
-    Partida* actual = cabeza;
-    while (actual->siguiente != nullptr) {
+    lista.cola = nodoNuevo;
+    lista.tamano++;
+}
+
+// Libera todos los nodos y deja la lista vacia
+void liberarLista(Lista& lista) {
+
+    Partida* actual = lista.cabeza;
+
+    while (actual != nullptr) {
+        Partida* temporal = actual;
         actual = actual->siguiente;
+        delete temporal;                // devuelve el nodo al HEAP
     }
 
-    actual->siguiente = nodoNuevo;
+    lista.cabeza = nullptr;
+    lista.cola = nullptr;
+    lista.tamano = 0;
 }
 
-// Libera la memoria de la lista
-void liberarLista(Partida*& cabeza) {
+// Despues de reordenar los enlaces, recalcula la cola
+static void recalcularCola(Lista& lista) {
 
-    while (cabeza != nullptr) {
-        Partida* temporal = cabeza;
-        cabeza = cabeza->siguiente;
-        delete temporal;
+    lista.cola = lista.cabeza;
+
+    while (lista.cola != nullptr && lista.cola->siguiente != nullptr) {
+        lista.cola = lista.cola->siguiente;
     }
 }
 
 // ---------------------------------------------------------------
-// LECTURA DEL HISTORIAL
+// LECTURA DE registros.csv  (<fstream> + <sstream>)
 // ---------------------------------------------------------------
 
-// Quita espacios, tabuladores, \r y \n del inicio y del final
 static string quitarEspacios(const string& texto) {
 
     size_t inicio = 0;
@@ -94,7 +97,6 @@ static string aMayusculas(string texto) {
     return texto;
 }
 
-// Convierte un texto a entero. Devuelve false si no es un numero entero completo.
 static bool convertirEntero(const string& texto, int& valor) {
 
     if (texto.empty()) {
@@ -111,29 +113,45 @@ static bool convertirEntero(const string& texto, int& valor) {
     }
 }
 
-// Separa la linea por comas en exactamente 4 campos. Devuelve false si faltan o sobran.
+// Separa la linea con un stringstream en EXACTAMENTE 4 campos (apodo,nivel,resultado,tiempo)
 static bool separarCampos(const string& linea, string campos[4]) {
 
-    size_t inicio = 0;
+    stringstream ss(linea);
+    string campo;
+    int cantidad = 0;
 
-    for (int i = 0; i < 3; i++) {
-        size_t coma = linea.find(',', inicio);
-
-        if (coma == string::npos) {
-            return false;
+    while (getline(ss, campo, ',')) {
+        if (cantidad == 4) {
+            return false;               // mas de 4 campos
         }
-
-        campos[i] = linea.substr(inicio, coma - inicio);
-        inicio = coma + 1;
+        campos[cantidad++] = campo;
     }
 
-    campos[3] = linea.substr(inicio);
+    // "a,b,c," deja un 4to campo vacio que getline no devuelve
+    if (!linea.empty() && linea.back() == ',' && cantidad == 3) {
+        campos[cantidad++] = "";
+    }
 
-    // Si todavia hay otra coma, la linea tiene mas de 4 campos
-    return campos[3].find(',') == string::npos;
+    return cantidad == 4;
 }
 
-bool leerHistorial(const string& ruta, Partida*& cabeza) {
+// Es la linea de encabezado "apodo,nivel,resultado,tiempo"?
+static bool esEncabezado(const string& linea) {
+
+    string campos[4];
+
+    if (!separarCampos(linea, campos)) {
+        return false;
+    }
+
+    return aMayusculas(quitarEspacios(campos[0])) == "APODO"
+        && aMayusculas(quitarEspacios(campos[1])) == "NIVEL";
+}
+
+bool leerRegistros(const string& ruta, Lista& lista, int& leidas, int& validas) {
+
+    leidas = 0;
+    validas = 0;
 
     ifstream archivo(ruta);
 
@@ -142,17 +160,34 @@ bool leerHistorial(const string& ruta, Partida*& cabeza) {
     }
 
     string linea;
+    bool primeraLinea = true;
 
     while (getline(archivo, linea)) {
 
+        // quitar \r de archivos creados en Windows
+        linea = quitarEspacios(linea);
+
+        // lineas vacias (incluidas las finales) se descartan
+        if (linea.empty()) {
+            continue;
+        }
+
+        // el encabezado (solo puede ser la primera linea con contenido) se descarta
+        if (primeraLinea) {
+            primeraLinea = false;
+            if (esEncabezado(linea)) {
+                continue;
+            }
+        }
+
+        leidas++;
+
         string campos[4];
 
-        // 4 campos separados por coma
         if (!separarCampos(linea, campos)) {
             continue;
         }
 
-        // trim a cada campo y resultado en mayusculas
         string apodo = quitarEspacios(campos[0]);
         string nivelTexto = quitarEspacios(campos[1]);
         string resultado = aMayusculas(quitarEspacios(campos[2]));
@@ -161,7 +196,7 @@ bool leerHistorial(const string& ruta, Partida*& cabeza) {
         int nivel = 0;
         int tiempo = 0;
 
-        // Linea valida: apodo (1 a 20), nivel 1 a 3, resultado VICTORIA o DERROTA, tiempo entero > 0
+        // apodo (1 a 20), nivel 1 a 3, resultado VICTORIA o DERROTA, tiempo entero > 0
         if (apodo.empty() || apodo.length() > 20) {
             continue;
         }
@@ -178,7 +213,6 @@ bool leerHistorial(const string& ruta, Partida*& cabeza) {
             continue;
         }
 
-        // Crear la partida e insertarla al final de la lista
         Partida nueva{};
         strncpy(nueva.apodo, apodo.c_str(), sizeof(nueva.apodo) - 1);
         strncpy(nueva.resultado, resultado.c_str(), sizeof(nueva.resultado) - 1);
@@ -186,31 +220,30 @@ bool leerHistorial(const string& ruta, Partida*& cabeza) {
         nueva.tiempo = tiempo;
         nueva.siguiente = nullptr;
 
-        insertarAlFinal(cabeza, nueva);
+        insertarAlFinal(lista, nueva);
+        validas++;
     }
-
-    archivo.close();
 
     return true;
 }
 
 // ---------------------------------------------------------------
-// RANKING
+// PROCESAMIENTO
 // ---------------------------------------------------------------
 
-// Crea una lista nueva solo con las victorias, dejando el menor tiempo de cada (apodo, nivel)
-static Partida* filtrarMejoresVictorias(Partida* cabeza) {
+// Lista nueva solo con victorias, dejando el menor tiempo de cada (apodo, nivel).
+// Por cada registro recorre la lista de mejores: O(n * g), g = grupos distintos.
+Lista filtrarMejoresVictorias(const Lista& origen) {
 
-    Partida* mejores = nullptr;
+    Lista mejores;
 
-    for (Partida* actual = cabeza; actual != nullptr; actual = actual->siguiente) {
+    for (Partida* actual = origen.cabeza; actual != nullptr; actual = actual->siguiente) {
 
         if (strcmp(actual->resultado, "VICTORIA") != 0) {
             continue;
         }
 
-        // Buscar si ese jugador ya tiene una victoria en ese nivel
-        Partida* existente = mejores;
+        Partida* existente = mejores.cabeza;
 
         while (existente != nullptr) {
             if (strcmp(existente->apodo, actual->apodo) == 0 && existente->nivel == actual->nivel) {
@@ -230,7 +263,7 @@ static Partida* filtrarMejoresVictorias(Partida* cabeza) {
     return mejores;
 }
 
-// Devuelve true si a va ANTES que b: primero el nivel menor y, en el mismo nivel, el menor tiempo
+// true si a va ANTES que b: primero el nivel menor y, en el mismo nivel, el menor tiempo
 static bool vaAntes(const Partida* a, const Partida* b) {
 
     if (a->nivel != b->nivel) {
@@ -240,10 +273,11 @@ static bool vaAntes(const Partida* a, const Partida* b) {
     return a->tiempo < b->tiempo;
 }
 
-// Ordenamiento por insercion sobre la lista enlazada.
-// Se saca el primer nodo de la lista desordenada y se inserta en su lugar dentro de la ordenada.
-static Partida* ordenarPorInsercion(Partida* desordenada) {
+// Ordenamiento por insercion sobre la lista enlazada (estable).
+// Saca el primer nodo de la lista desordenada y lo inserta en su lugar dentro de la ordenada.
+void ordenarPorInsercion(Lista& lista) {
 
+    Partida* desordenada = lista.cabeza;
     Partida* ordenada = nullptr;
 
     while (desordenada != nullptr) {
@@ -251,12 +285,10 @@ static Partida* ordenarPorInsercion(Partida* desordenada) {
         Partida* nodo = desordenada;
         desordenada = desordenada->siguiente;
 
-        // Va al inicio de la lista ordenada
         if (ordenada == nullptr || vaAntes(nodo, ordenada)) {
             nodo->siguiente = ordenada;
             ordenada = nodo;
         }
-        // Buscar su lugar dentro de la lista ordenada
         else {
             Partida* actual = ordenada;
 
@@ -269,44 +301,123 @@ static Partida* ordenarPorInsercion(Partida* desordenada) {
         }
     }
 
-    return ordenada;
+    lista.cabeza = ordenada;
+    recalcularCola(lista);
 }
 
-void mostrarRanking(Partida* cabeza) {
+// Mezcla dos listas ya ordenadas (estable: ante empate sale primero la de la izquierda)
+static Partida* mezclar(Partida* a, Partida* b) {
 
-    Partida* ranking = filtrarMejoresVictorias(cabeza);
-    ranking = ordenarPorInsercion(ranking);
+    Partida cabecera{};            // nodo ficticio en el STACK
+    Partida* fin = &cabecera;
 
-    cout << "\nRANKING POR NIVEL (mejor tiempo de cada jugador)\n";
-
-    if (ranking == nullptr) {
-        cout << "\nTodavia no hay partidas ganadas.\n";
-        return;
+    while (a != nullptr && b != nullptr) {
+        if (vaAntes(b, a)) {
+            fin->siguiente = b;
+            b = b->siguiente;
+        } else {
+            fin->siguiente = a;
+            a = a->siguiente;
+        }
+        fin = fin->siguiente;
     }
+
+    fin->siguiente = (a != nullptr) ? a : b;
+
+    return cabecera.siguiente;
+}
+
+static Partida* mergeSort(Partida* cabeza) {
+
+    if (cabeza == nullptr || cabeza->siguiente == nullptr) {
+        return cabeza;
+    }
+
+    // dividir en dos mitades con puntero lento y rapido
+    Partida* lento = cabeza;
+    Partida* rapido = cabeza->siguiente;
+
+    while (rapido != nullptr && rapido->siguiente != nullptr) {
+        lento = lento->siguiente;
+        rapido = rapido->siguiente->siguiente;
+    }
+
+    Partida* segunda = lento->siguiente;
+    lento->siguiente = nullptr;
+
+    return mezclar(mergeSort(cabeza), mergeSort(segunda));
+}
+
+void ordenarPorMerge(Lista& lista) {
+
+    lista.cabeza = mergeSort(lista.cabeza);
+    recalcularCola(lista);
+}
+
+// ---------------------------------------------------------------
+// SALIDA Y BUSQUEDA
+// ---------------------------------------------------------------
+
+bool escribirRanking(const Lista& ranking, const string& ruta) {
+
+    ofstream salida(ruta);
+
+    if (!salida.is_open()) {
+        return false;
+    }
+
+    salida << "nivel,posicion,apodo,tiempo\n";
 
     int nivelActual = 0;
     int posicion = 0;
 
-    for (Partida* actual = ranking; actual != nullptr; actual = actual->siguiente) {
+    for (Partida* actual = ranking.cabeza; actual != nullptr; actual = actual->siguiente) {
 
-        // Nuevo nivel: la posicion vuelve a 1
         if (actual->nivel != nivelActual) {
             nivelActual = actual->nivel;
             posicion = 0;
+        }
 
-            cout << "\nNivel " << nivelActual << "\n";
-            cout << "Pos  " << left << setw(21) << "Apodo" << right << setw(5) << "Nivel" << setw(10) << "Tiempo" << "\n";
+        posicion++;
+        salida << actual->nivel << ',' << posicion << ',' << actual->apodo << ',' << actual->tiempo << '\n';
+    }
+
+    salida.close();
+    return !salida.fail();
+}
+
+int buscarPorApodo(const Lista& ranking, const string& apodo, const string& ruta) {
+
+    ofstream salida(ruta);
+
+    if (!salida.is_open()) {
+        return -1;
+    }
+
+    salida << "nivel,posicion,apodo,tiempo\n";
+
+    string buscado = aMayusculas(quitarEspacios(apodo));
+    int encontrados = 0;
+    int nivelActual = 0;
+    int posicion = 0;
+
+    // Busqueda lineal O(n): mejor caso O(1) si es el primero y se corta; aqui se
+    // recorre todo porque un jugador puede aparecer en hasta 3 niveles.
+    for (Partida* actual = ranking.cabeza; actual != nullptr; actual = actual->siguiente) {
+
+        if (actual->nivel != nivelActual) {
+            nivelActual = actual->nivel;
+            posicion = 0;
         }
 
         posicion++;
 
-        cout << setw(3) << right << posicion << "  "
-             << left << setw(21) << actual->apodo
-             << right << setw(5) << actual->nivel
-             << setw(8) << actual->tiempo << " s\n";
+        if (aMayusculas(actual->apodo) == buscado) {
+            salida << actual->nivel << ',' << posicion << ',' << actual->apodo << ',' << actual->tiempo << '\n';
+            encontrados++;
+        }
     }
 
-    cout << endl;
-
-    liberarLista(ranking);
+    salida.close();
+    return salida.fail() ? -1 : encontrados;
 }
