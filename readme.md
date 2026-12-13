@@ -2,7 +2,7 @@
 
 **Versión 1.0** · Proyecto Integrador · Ingeniería en Inteligencia Artificial, Universidad Internacional del Ecuador (UIDE)
 
-## 1. Descripción
+## 1. Descripción.
 
 Videojuego de lógica en **Python + Pygame**: el jugador recorre tres laberintos, recoge una llave y llega a la puerta evitando monstruos que lo persiguen (BFS).
 El ranking y la búsqueda de jugadores los procesa un **motor independiente en C++** (lista enlazada dinámica en el heap). Los dos lenguajes se comunican **solo mediante archivos `.csv`**:
@@ -12,13 +12,13 @@ Python ──escribe y cierra──> registros.csv ──subprocess.run──> C
 Python <────────lee──────── ranking.csv / busqueda.csv <────escribe──── C++
 ```
 
-## 2. Requisitos
+## 2. Requisitos.
 
 * Python 3.9 o superior
 * Pygame: `pip install pygame`
 * g++ con soporte C++17 (en Windows, MinGW-w64)
 
-## 3. Compilación
+## 3. Compilación.
 
 Desde la carpeta `cpp_datos`:
 
@@ -28,7 +28,7 @@ g++ -std=c++17 -O2 main.cpp ranking.cpp -o motor
 
 (En Windows el ejecutable se llama `motor.exe`.) Si el ejecutable no existe, el juego lo compila automáticamente la primera vez que lo necesita.
 
-## 4. Ejecución
+## 4. Ejecución.
 
 ### El juego
 
@@ -55,7 +55,7 @@ Ejemplo (desde `cpp_datos`):
 
 Códigos de salida: `0` correcto · `1` no abre la entrada · `2` argumentos inválidos · `3` no puede escribir.
 
-## 5. Formato de los archivos CSV
+## 5. Formato de los archivos CSV.
 
 | Archivo | Lo escribe | Columnas |
 |---|---|---|
@@ -66,7 +66,7 @@ Códigos de salida: `0` correcto · `1` no abre la entrada · `2` argumentos inv
 C++ descarta el encabezado, las líneas vacías (incluidas las finales) y las líneas mal formadas.
 El ranking contiene la **mejor victoria de cada jugador en cada nivel**, ordenado por nivel y tiempo.
 
-## 6. Estructura del proyecto
+## 6. Estructura del proyecto.
 
 ```
 .
@@ -84,17 +84,17 @@ El ranking contiene la **mejor victoria de cada jugador en cada nivel**, ordenad
 └── readme.md
 ```
 
-## 7. Integrantes y autoría
+## 7. Integrantes y autoría.
 
 Proyecto desarrollado por el **Equipo 4**: Pablo Guzman, Andrés Simba, Kenneth Viteri.
 Los integrantes son responsables del diseño, desarrollo y documentación del proyecto.
 
-## 8. Declaración de uso de recursos y ética
+## 8. Declaración de uso de recursos y ética.
 
 El código fuente y los materiales desarrollados para este proyecto son responsabilidad de los integrantes del equipo.
 Se reconoce el uso de herramientas de inteligencia artificial como apoyo para la orientación, revisión y comprensión del código durante el desarrollo. Las decisiones de diseño, adaptación, revisión y validación del proyecto corresponden al equipo.
 Las bibliotecas externas utilizadas se reconocen mediante sus respectivos nombres y licencias. Cualquier recurso de terceros que se incorpore será identificado y acreditado en esta documentación.
 
-## 9. Licencia
+## 9. Licencia.
 
 Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo `LICENSE`.
